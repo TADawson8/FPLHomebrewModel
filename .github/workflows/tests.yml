@@ -3,6 +3,8 @@ name: Tests
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "archive/**"
   pull_request:
 
 jobs:
@@ -25,5 +27,5 @@ jobs:
 
       - name: Syntax check and run pytest
         run: |
-          python -m py_compile data.py solver.py app.py tests/test_solver.py
+          python -m py_compile data.py solver.py app.py scripts/archive_snapshot.py tests/test_solver.py tests/test_archiver.py
           pytest -v
