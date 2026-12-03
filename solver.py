@@ -11,6 +11,9 @@ def optimize_top_squads(
     locked_ids=None,
     excluded_ids=None,
     top_n=1,
+    min_buy_chance=1,
+    bench_weight=0.1,
+    captain_boost_fi=80.0,
 ):
     """Solve for up to top_n distinct optimal 15-man squads using integer cuts."""
     locked_ids = set(locked_ids or [])
@@ -113,7 +116,9 @@ def optimize_top_squads(
             prob += squad_vars[p] == 0
             continue
 
-        is_injured = merged_df.loc[p, "chance_of_playing_next_round"] == 0
+        is_injured = float(merged_df.loc[p, "chance_of_playing_next_round"]) < float(
+            min_buy_chance
+        )
         is_unlisted = not bool(merged_df.loc[p, "In_Sheet"])
         is_cheap_gkp = merged_df.loc[p, "element_type"] == 1 and cost_tenths[p] <= 40
 
@@ -207,8 +212,8 @@ def optimize_top_squads(
             cap_boost = float(merged_df.loc[p, "Captaincy_Boost"])
             objective.append(
                 starting_vars[p] * base_fi
-                + (squad_vars[p] - starting_vars[p]) * (base_fi * 0.1)
-                + captain_vars[p] * (base_fi + (cap_boost * 80.0))
+                + (squad_vars[p] - starting_vars[p]) * (base_fi * float(bench_weight))
+                + captain_vars[p] * (base_fi + (cap_boost * float(captain_boost_fi)))
             )
     else:
         for p in players:
@@ -216,7 +221,7 @@ def optimize_top_squads(
             cap_boost = float(merged_df.loc[p, "Captaincy_Boost"])
             objective.append(
                 squad_vars[p] * base_fi
-                + captain_vars[p] * (base_fi + (cap_boost * 80.0))
+                + captain_vars[p] * (base_fi + (cap_boost * float(captain_boost_fi)))
             )
 
     prob += pulp.lpSum(objective)
@@ -256,6 +261,9 @@ def optimize_squad(
     force_cheap_gkp=False,
     locked_ids=None,
     excluded_ids=None,
+    min_buy_chance=1,
+    bench_weight=0.1,
+    captain_boost_fi=80.0,
 ):
     """Return the single highest-FI valid squad and its objective value."""
     solutions = optimize_top_squads(
@@ -268,6 +276,9 @@ def optimize_squad(
         locked_ids=locked_ids,
         excluded_ids=excluded_ids,
         top_n=1,
+        min_buy_chance=min_buy_chance,
+        bench_weight=bench_weight,
+        captain_boost_fi=captain_boost_fi,
     )
     return solutions[0] if solutions else (None, 0)
 

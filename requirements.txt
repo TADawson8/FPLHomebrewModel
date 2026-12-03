@@ -1,5 +1,5 @@
-streamlit
-pandas
-requests
+streamlit>=1.50,<2
+pandas>=2.2,<4
+requests>=2.31,<3
 PuLP==2.9.0
-plotly
+plotly>=5.20,<8

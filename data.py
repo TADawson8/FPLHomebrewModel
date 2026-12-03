@@ -252,6 +252,67 @@ def fetch_public_team_data(team_id, gameweek, timeout=REQUEST_TIMEOUT):
     }
 
 
+def fetch_entry_history(team_id, timeout=REQUEST_TIMEOUT):
+    """Fetch public FPL entry history (per-GW transfers and chips) for a team ID."""
+    url = f"https://fantasy.premierleague.com/api/entry/{int(team_id)}/history/"
+    response = requests.get(url, headers=REQUEST_HEADERS, timeout=timeout)
+    if response.status_code == 404:
+        return None
+    response.raise_for_status()
+    return response.json()
+
+
+def estimate_free_transfers(history_data, up_to_gw):
+    """Estimate banked free transfers (1-5) entering the next GW using the 5-FT rollover rule."""
+    if not history_data:
+        return 1
+    current = sorted(
+        [
+            e
+            for e in history_data.get("current", [])
+            if int(e.get("event", 0)) <= int(up_to_gw)
+        ],
+        key=lambda e: int(e["event"]),
+    )
+    if not current:
+        return 1
+
+    chip_by_event = {
+        int(c["event"]): str(c.get("name", "")).lower()
+        for c in history_data.get("chips", [])
+        if "event" in c
+    }
+
+    # Initial GW squad setup grants 1 FT entering the following GW
+    ft = 1
+    for entry in current[1:]:
+        ev = int(entry["event"])
+        if chip_by_event.get(ev) in ("wildcard", "freehit"):
+            ft = max(1, min(5, ft))
+        else:
+            used = int(entry.get("event_transfers", 0) or 0)
+            ft = min(5, max(0, ft - used) + 1)
+
+    return int(max(1, min(5, ft)))
+
+
+def format_squad_table(merged_df, player_ids):
+    """Return a display-ready DataFrame for a squad sorted by Future Importance."""
+    squad_df = merged_df[merged_df["id"].isin(player_ids)]
+    display_df = squad_df[
+        ["Status", "web_name", "team_code", "now_cost", "Future Importance", "Value"]
+    ].rename(
+        columns={
+            "web_name": "Player",
+            "team_code": "Team",
+            "now_cost": "Price (£m)",
+        }
+    )
+    return display_df.sort_values(by="Future Importance", ascending=False).reset_index(
+        drop=True
+    )
+
+
 def build_player_select_labels(fpl_df, current_squad_ids=None):
     """Build disambiguated dropdown labels sorted with current squad players first."""
     df = fpl_df.copy()

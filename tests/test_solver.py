@@ -7,6 +7,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from data import (
     TEAM_NORMALISER,
+    estimate_free_transfers,
     merge_fpl_and_model_data,
     normalize_name,
     parse_fpl_bootstrap,
@@ -399,3 +400,117 @@ def test_optimize_top_squads_overrides_and_cheap_gkp():
     )
     assert len(cheap_gkp) == 1
     assert 3 in cheap_gkp[0][0]
+
+
+def test_estimate_free_transfers_rollover_chips_and_late_join():
+    history = {
+        "current": [
+            {"event": 1, "event_transfers": 0},
+            {"event": 2, "event_transfers": 0},
+            {"event": 3, "event_transfers": 0},
+            {"event": 4, "event_transfers": 5},  # Wildcard week
+            {"event": 5, "event_transfers": 0},
+            {"event": 6, "event_transfers": 0},
+            {"event": 7, "event_transfers": 0},
+            {"event": 8, "event_transfers": 2},
+            {"event": 9, "event_transfers": 4},  # Hit (-4/-8) resets to 0 + 1
+            {"event": 10, "event_transfers": 0},
+            {"event": 11, "event_transfers": 11},  # Free Hit week
+        ],
+        "chips": [
+            {"name": "wildcard", "event": 4},
+            {"name": "freehit", "event": 11},
+        ],
+    }
+
+    assert estimate_free_transfers(history, up_to_gw=1) == 1
+    assert estimate_free_transfers(history, up_to_gw=2) == 2
+    assert estimate_free_transfers(history, up_to_gw=3) == 3
+    # Wildcard in GW4 preserves 3 FTs without accruing an extra FT
+    assert estimate_free_transfers(history, up_to_gw=4) == 3
+    assert estimate_free_transfers(history, up_to_gw=5) == 4
+    # Cap at 5 FTs
+    assert estimate_free_transfers(history, up_to_gw=6) == 5
+    assert estimate_free_transfers(history, up_to_gw=7) == 5
+    # Used 2 of 5 -> 3 left + 1 = 4 FTs
+    assert estimate_free_transfers(history, up_to_gw=8) == 4
+    # Used 4 -> 0 left + 1 = 1 FT
+    assert estimate_free_transfers(history, up_to_gw=9) == 1
+    assert estimate_free_transfers(history, up_to_gw=10) == 2
+    # Free Hit in GW11 preserves 2 FTs
+    assert estimate_free_transfers(history, up_to_gw=11) == 2
+
+    # Late-joining manager starting in GW5 gets 1 FT entering GW6
+    late_history = {
+        "current": [
+            {"event": 5, "event_transfers": 0},
+            {"event": 6, "event_transfers": 0},
+        ],
+        "chips": [],
+    }
+    assert estimate_free_transfers(late_history, up_to_gw=5) == 1
+    assert estimate_free_transfers(late_history, up_to_gw=6) == 2
+
+
+def test_optimize_top_squads_min_buy_chance_and_custom_weights():
+    merged_df = _make_merged_df_for_solver()
+    current_ids = [1, 2, 4, 5, 6, 7, 8, 11, 12, 14, 15, 16, 18, 19, 20]
+
+    # Mark non-owned M.Salah (id=13) as 50% doubtful
+    merged_df.loc[merged_df["id"] == 13, "chance_of_playing_next_round"] = 50
+
+    # Allowed when min_buy_chance=1 (only 0% blocked)
+    allow_doubtful = optimize_top_squads(
+        merged_df,
+        current_ids,
+        budget=120.0,
+        exact_transfers=1,
+        locked_ids=[],
+        excluded_ids=[11],
+        min_buy_chance=1,
+    )
+    assert len(allow_doubtful) == 1
+    assert 13 in allow_doubtful[0][0]
+
+    # Blocked when min_buy_chance=75
+    block_doubtful = optimize_top_squads(
+        merged_df,
+        current_ids,
+        budget=120.0,
+        exact_transfers=1,
+        excluded_ids=[11],
+        min_buy_chance=75,
+    )
+    assert len(block_doubtful) == 1
+    assert 13 not in block_doubtful[0][0]
+
+    # Already-owned 50% doubtful player (id=14) can still be kept even when min_buy_chance=100
+    merged_df.loc[merged_df["id"] == 14, "chance_of_playing_next_round"] = 50
+    keep_owned = optimize_top_squads(
+        merged_df,
+        current_ids,
+        budget=120.0,
+        exact_transfers=0,
+        min_buy_chance=100,
+    )
+    assert len(keep_owned) == 1
+    assert 14 in keep_owned[0][0]
+
+    # Changing bench_weight and captain_boost_fi changes objective predictably
+    low_weights = optimize_top_squads(
+        merged_df,
+        current_ids,
+        budget=120.0,
+        exact_transfers=0,
+        bench_weight=0.1,
+        captain_boost_fi=80.0,
+    )
+    high_weights = optimize_top_squads(
+        merged_df,
+        current_ids,
+        budget=120.0,
+        exact_transfers=0,
+        bench_weight=0.5,
+        captain_boost_fi=120.0,
+    )
+    assert high_weights[0][1] > low_weights[0][1]
