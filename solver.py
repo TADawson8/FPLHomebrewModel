@@ -305,11 +305,19 @@ def recommend_transfer_plan(scenario_results, free_transfers, threshold=10.0):
             best_k = k
             best_net = by_moves[k]["net_fi_diff"]
 
+    rolled_fts = free_transfers - best_k
+    best_effective_val = best_net + (rolled_fts * threshold)
+    max_ft_net = max(
+        [0.0]
+        + [r["net_fi_diff"] for r in scenario_results if r["moves"] <= free_transfers]
+    )
+    hit_bar = max(best_effective_val, max_ft_net)
+
     hit_candidates = [
         r
         for r in scenario_results
         if r["moves"] > free_transfers
-        and r["net_fi_diff"] > best_net
+        and r["net_fi_diff"] > hit_bar
         and r["net_fi_diff"] > 0
     ]
     best_hit_option = (
@@ -326,7 +334,6 @@ def recommend_transfer_plan(scenario_results, free_transfers, threshold=10.0):
         action = "all_ft"
 
     best_move_result = by_moves.get(best_k)
-    rolled_fts = free_transfers - best_k
     next_gw_fts = min(5, rolled_fts + 1)
 
     return {

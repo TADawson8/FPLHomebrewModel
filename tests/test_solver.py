@@ -321,6 +321,53 @@ def test_recommend_transfer_plan_marginal_logic():
     )
     assert res_hit["best_hit_option"]["moves"] == 2
 
+    # Screenshot regression: FT=2, Move 1=+17.0, Move 2=+22.4, Move 3 (-4 hit)=+21.0
+    # Hit must NOT trigger because +21.0 < both max_ft_net (+22.4) and effective (+27.0)
+    res_screenshot = recommend_transfer_plan(
+        [
+            {"moves": 1, "net_fi_diff": 17.0, "avg_gain": 17.0},
+            {"moves": 2, "net_fi_diff": 22.4, "avg_gain": 11.2},
+            {"moves": 3, "net_fi_diff": 21.0, "avg_gain": 7.0},
+        ],
+        free_transfers=2,
+    )
+    assert res_screenshot["action"] == "partial_ft"
+    assert res_screenshot["recommended_moves"] == 1
+    assert res_screenshot["best_hit_option"] is None
+
+    # Hit beats 2-FT raw net (+24.0 > +22.4) but still below effective (+17.0 + 10.0 = +27.0)
+    res_below_roll_cost = recommend_transfer_plan(
+        [
+            {"moves": 1, "net_fi_diff": 17.0, "avg_gain": 17.0},
+            {"moves": 2, "net_fi_diff": 22.4, "avg_gain": 11.2},
+            {"moves": 3, "net_fi_diff": 24.0, "avg_gain": 8.0},
+        ],
+        free_transfers=2,
+    )
+    assert res_below_roll_cost["best_hit_option"] is None
+
+    # Hit genuinely clears +27.0 effective bar
+    res_clears_bar = recommend_transfer_plan(
+        [
+            {"moves": 1, "net_fi_diff": 17.0, "avg_gain": 17.0},
+            {"moves": 2, "net_fi_diff": 22.4, "avg_gain": 11.2},
+            {"moves": 3, "net_fi_diff": 28.0, "avg_gain": 9.3},
+        ],
+        free_transfers=2,
+    )
+    assert res_clears_bar["best_hit_option"]["moves"] == 3
+
+    # Roll scenario: FT=1, Move 1=+5.0, Move 2 hit=+8.0 -> hit <= 10.0 rolled FT value
+    res_roll_hit = recommend_transfer_plan(
+        [
+            {"moves": 1, "net_fi_diff": 5.0, "avg_gain": 5.0},
+            {"moves": 2, "net_fi_diff": 8.0, "avg_gain": 4.0},
+        ],
+        free_transfers=1,
+    )
+    assert res_roll_hit["action"] == "roll"
+    assert res_roll_hit["best_hit_option"] is None
+
 
 def test_optimize_top_squads_constraints_budget_and_top_n():
     merged_df = _make_merged_df_for_solver()
