@@ -1,0 +1,13 @@
+{
+  "gw": 15,
+  "event_name": "Gameweek 15",
+  "deadline_time": "2026-12-12T13:30:00Z",
+  "captured_at_utc": "2026-12-05T18:15:22Z",
+  "is_pre_deadline": true,
+  "trigger_reason": "new_gw_sheet_updated",
+  "sheet_sha256": "6f449a76d2e7cf4083731613c341f1d282c6bc1cdd53d3babbdbda1159695297",
+  "sheet_row_count": 99,
+  "sheet_changed_from_prev": true,
+  "fpl_element_count": 677,
+  "fixture_count": 380
+}
