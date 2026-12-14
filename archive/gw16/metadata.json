@@ -2,12 +2,12 @@
   "gw": 16,
   "event_name": "Gameweek 16",
   "deadline_time": "2026-12-19T11:00:00Z",
-  "captured_at_utc": "2026-12-13T01:22:32Z",
+  "captured_at_utc": "2026-12-14T01:11:17Z",
   "is_pre_deadline": true,
-  "trigger_reason": "new_gw_sheet_updated",
-  "sheet_sha256": "33aab81dffcbb5948b2812e91cf3f7e273c2fca6022b1a9fd9dbf3cbc947494e",
+  "trigger_reason": "pre_deadline_sheet_refreshed",
+  "sheet_sha256": "b558b94c609979d00f17f4fe24d568e0734dd23e2a256c6203c3b617ad13e4ec",
   "sheet_row_count": 99,
   "sheet_changed_from_prev": true,
-  "fpl_element_count": 682,
+  "fpl_element_count": 683,
   "fixture_count": 380
 }
