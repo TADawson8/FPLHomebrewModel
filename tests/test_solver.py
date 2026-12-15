@@ -5,12 +5,15 @@ import pandas as pd
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import data as data_module
 from data import (
     TEAM_NORMALISER,
     estimate_free_transfers,
+    fetch_public_team_data,
     merge_fpl_and_model_data,
     normalize_name,
     parse_fpl_bootstrap,
+    resolve_effective_team_data,
 )
 from solver import (
     compute_hit_penalty,
@@ -561,3 +564,147 @@ def test_optimize_top_squads_min_buy_chance_and_custom_weights():
         captain_boost_fi=120.0,
     )
     assert high_weights[0][1] > low_weights[0][1]
+
+
+def test_resolve_effective_team_data_reverts_free_hit():
+    gw14 = {
+        "picks": [1, 2, 4, 5, 6, 7, 8, 11, 12, 14, 15, 16, 18, 19, 20],
+        "bank": 2.3,
+        "bank_tenths": 23,
+        "value": 104.1,
+        "value_tenths": 1041,
+        "active_chip": None,
+    }
+    gw15_fh = {
+        "picks": [1, 3, 4, 5, 9, 10, 11, 13, 14, 15, 16, 17, 18, 21, 22],
+        "bank": 0.4,
+        "bank_tenths": 4,
+        "value": 102.1,
+        "value_tenths": 1021,
+        "active_chip": "freehit",
+    }
+
+    calls = []
+
+    def fake_fetch(gw):
+        calls.append(gw)
+        if gw == 14:
+            return gw14
+        if gw == 15:
+            return gw15_fh
+        return None
+
+    # GW15 Free Hit reverts automatically to GW14 permanent squad & bank
+    resolved = resolve_effective_team_data(fake_fetch, 15)
+    assert calls == [15, 14]
+    assert resolved["picks"] == gw14["picks"]
+    assert resolved["bank"] == 2.3
+    assert resolved["bank_tenths"] == 23
+    assert resolved["value"] == 104.1
+    assert resolved["value_tenths"] == 1041
+    assert resolved["reverted_from_free_hit"] is True
+    assert resolved["source_gw"] == 14
+    assert resolved["free_hit_gw"] == 15
+    assert resolved["requested_gw"] == 15
+
+    # Explicit opt-out preserves the Free Hit squad
+    calls.clear()
+    unreverted = resolve_effective_team_data(fake_fetch, 15, revert_free_hit=False)
+    assert calls == [15]
+    assert unreverted["picks"] == gw15_fh["picks"]
+    assert unreverted["reverted_from_free_hit"] is False
+    assert unreverted["source_gw"] == 15
+    assert unreverted["free_hit_gw"] is None
+
+    # Non-Free-Hit chips do not trigger a prior-GW fetch
+    for chip in (None, "wildcard", "bboost", "3xc"):
+        chip_calls = []
+
+        def fetch_chip(gw, chip_name=chip):
+            chip_calls.append(gw)
+            return {**gw14, "active_chip": chip_name}
+
+        res_chip = resolve_effective_team_data(fetch_chip, 14)
+        assert chip_calls == [14]
+        assert res_chip["reverted_from_free_hit"] is False
+        assert res_chip["source_gw"] == 14
+
+    # Consecutive Free Hits walk back to the last non-Free-Hit GW
+    consec_calls = []
+
+    def fetch_consec(gw):
+        consec_calls.append(gw)
+        if gw == 13:
+            return gw14
+        if gw in (14, 15):
+            return gw15_fh
+        return None
+
+    res_consec = resolve_effective_team_data(fetch_consec, 15)
+    assert consec_calls == [15, 14, 13]
+    assert res_consec["reverted_from_free_hit"] is True
+    assert res_consec["source_gw"] == 13
+    assert res_consec["free_hit_gw"] == 15
+
+    # GW1 or missing prior GW falls back gracefully to the requested GW
+    res_missing_prev = resolve_effective_team_data(
+        lambda gw: gw15_fh if gw == 1 else None, 1
+    )
+    assert res_missing_prev["picks"] == gw15_fh["picks"]
+    assert res_missing_prev["reverted_from_free_hit"] is False
+    assert res_missing_prev["source_gw"] == 1
+
+    # Missing requested GW returns None
+    assert resolve_effective_team_data(lambda gw: None, 15) is None
+
+
+def test_fetch_public_team_data_reverts_free_hit_over_http(monkeypatch):
+    requested_urls = []
+
+    class FakeResponse:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self._payload = payload
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url, headers=None, timeout=None):
+        requested_urls.append(url)
+        if url.endswith("/entry/68303/event/15/picks/"):
+            return FakeResponse(
+                200,
+                {
+                    "active_chip": "freehit",
+                    "entry_history": {"bank": 5, "value": 1020},
+                    "picks": [{"element": 100 + i} for i in range(15)],
+                },
+            )
+        if url.endswith("/entry/68303/event/14/picks/"):
+            return FakeResponse(
+                200,
+                {
+                    "active_chip": None,
+                    "entry_history": {"bank": 23, "value": 1041},
+                    "picks": [{"element": 200 + i} for i in range(15)],
+                },
+            )
+        return FakeResponse(404, {})
+
+    monkeypatch.setattr(data_module.requests, "get", fake_get)
+
+    team_data = fetch_public_team_data(68303, 15)
+    assert requested_urls == [
+        "https://fantasy.premierleague.com/api/entry/68303/event/15/picks/",
+        "https://fantasy.premierleague.com/api/entry/68303/event/14/picks/",
+    ]
+    assert team_data["picks"] == [200 + i for i in range(15)]
+    assert team_data["bank"] == 2.3
+    assert team_data["value"] == 104.1
+    assert team_data["reverted_from_free_hit"] is True
+    assert team_data["source_gw"] == 14
+    assert team_data["free_hit_gw"] == 15

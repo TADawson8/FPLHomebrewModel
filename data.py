@@ -231,8 +231,8 @@ def fetch_model_sheet(csv_url=MODEL_SHEET_CSV_URL, timeout=REQUEST_TIMEOUT):
     return df, "Google Sheet"
 
 
-def fetch_public_team_data(team_id, gameweek, timeout=REQUEST_TIMEOUT):
-    """Fetch public FPL squad picks and entry bank/value for a team ID and gameweek."""
+def fetch_gw_picks_data(team_id, gameweek, timeout=REQUEST_TIMEOUT):
+    """Fetch public FPL squad picks, bank, value, and active chip for one gameweek."""
     url = f"https://fantasy.premierleague.com/api/entry/{int(team_id)}/event/{int(gameweek)}/picks/"
     response = requests.get(url, headers=REQUEST_HEADERS, timeout=timeout)
     if response.status_code == 404:
@@ -243,13 +243,62 @@ def fetch_public_team_data(team_id, gameweek, timeout=REQUEST_TIMEOUT):
     entry_history = data.get("entry_history") or {}
     bank_tenths = int(entry_history.get("bank", 0) or 0)
     value_tenths = int(entry_history.get("value", 0) or 0)
+    raw_chip = data.get("active_chip")
+    active_chip = str(raw_chip).strip().lower() if raw_chip else None
     return {
         "picks": picks,
         "bank": bank_tenths / 10.0,
         "bank_tenths": bank_tenths,
         "value": value_tenths / 10.0,
         "value_tenths": value_tenths,
+        "active_chip": active_chip,
     }
+
+
+def resolve_effective_team_data(fetch_gw_fn, gameweek, revert_free_hit=True):
+    """Resolve effective squad data, reverting Free Hit weeks to the prior non-Free-Hit GW."""
+    requested_gw = int(gameweek)
+    data = fetch_gw_fn(requested_gw)
+    if data is None:
+        return None
+
+    result = dict(data)
+    result["requested_gw"] = requested_gw
+    result["source_gw"] = requested_gw
+    result["reverted_from_free_hit"] = False
+    result["free_hit_gw"] = None
+
+    chip = str(result.get("active_chip") or "").strip().lower()
+    if not revert_free_hit or chip != "freehit":
+        return result
+
+    candidate_gw = requested_gw - 1
+    while candidate_gw >= 1:
+        prev_data = fetch_gw_fn(candidate_gw)
+        if prev_data is None:
+            break
+        prev_chip = str(prev_data.get("active_chip") or "").strip().lower()
+        if prev_chip != "freehit":
+            reverted = dict(prev_data)
+            reverted["requested_gw"] = requested_gw
+            reverted["source_gw"] = candidate_gw
+            reverted["reverted_from_free_hit"] = True
+            reverted["free_hit_gw"] = requested_gw
+            return reverted
+        candidate_gw -= 1
+
+    return result
+
+
+def fetch_public_team_data(
+    team_id, gameweek, timeout=REQUEST_TIMEOUT, revert_free_hit=True
+):
+    """Fetch public FPL squad picks and entry bank/value, reverting Free Hit weeks."""
+    return resolve_effective_team_data(
+        lambda gw: fetch_gw_picks_data(team_id, gw, timeout=timeout),
+        gameweek,
+        revert_free_hit=revert_free_hit,
+    )
 
 
 def fetch_entry_history(team_id, timeout=REQUEST_TIMEOUT):

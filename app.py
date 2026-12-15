@@ -158,6 +158,12 @@ if team_preview_error:
         "⚠️ Could not reach FPL picks endpoint; using manual bank/squad values."
     )
 
+if preview_team_data and preview_team_data.get("reverted_from_free_hit"):
+    st.sidebar.info(
+        f"🔄 **GW{preview_team_data['free_hit_gw']} Free Hit detected** — "
+        f"automatically reverted to your **GW{preview_team_data['source_gw']}** squad & bank for planning."
+    )
+
 try:
     preview_history_data = load_entry_history(my_team_id)
 except requests.RequestException:
@@ -210,7 +216,12 @@ max_transfers = st.sidebar.slider("Max Transfers to Check", 1, 6, 2)
 is_wildcard = st.sidebar.checkbox("Playing Wildcard? (15 Transfers)")
 
 # Sync auto-filled bank balance before rendering the widget
-bank_context = (my_team_id, gameweek)
+preview_source_gw = (
+    preview_team_data.get("source_gw", gameweek)
+    if preview_team_data is not None
+    else None
+)
+bank_context = (my_team_id, gameweek, preview_source_gw)
 if st.session_state.get("_last_bank_context") != bank_context:
     st.session_state["_last_bank_context"] = bank_context
     if preview_team_data is not None:
@@ -230,8 +241,14 @@ assumed_bank = float(
     )
 )
 if preview_team_data is not None:
+    bank_gw = preview_team_data.get("source_gw", gameweek)
+    fh_suffix = (
+        f" (reverted from GW{preview_team_data['free_hit_gw']} Free Hit)"
+        if preview_team_data.get("reverted_from_free_hit")
+        else ""
+    )
     st.sidebar.caption(
-        f"Auto-filled from GW{gameweek} picks: £{preview_team_data['bank']:.1f}m in bank"
+        f"Auto-filled from GW{bank_gw} picks{fh_suffix}: £{preview_team_data['bank']:.1f}m in bank"
     )
 
 # Optional sellable squad value override (for FPL 50% price-rise rule)
@@ -423,7 +440,7 @@ with tab_guide:
     st.markdown(
         """
         1. **Select Your Team:** Choose your name from the **Select Manager** dropdown in the sidebar (or choose *Other / Custom* to enter any FPL Team ID). Your selection updates the page URL (`?manager=...` or `?team=...`) so you can bookmark your own link.
-        2. **Check the Gameweek:** The app automatically detects the current Gameweek and pre-fills your **Available Free Transfers** (from GW history) and **Money in Bank (£m)** (from your latest picks).
+        2. **Check the Gameweek:** The app automatically detects the current Gameweek and pre-fills your **Available Free Transfers** (from GW history) and **Money in Bank (£m)** (from your latest picks). If you played a Free Hit in that Gameweek, the app automatically reverts to your previous Gameweek's permanent squad and bank.
         3. **Run the Solver:** Switch to the **🚀 Transfer Optimiser** tab and click **🚀 Run Optimiser**.
         """
     )
@@ -746,6 +763,11 @@ with tab_optimiser:
                     "merged_df": merged_df,
                     "unmatched_df": unmatched_df,
                     "mw_results": mw_results,
+                    "reverted_from_free_hit": bool(
+                        team_data.get("reverted_from_free_hit", False)
+                    ),
+                    "source_gw": team_data.get("source_gw", gameweek),
+                    "free_hit_gw": team_data.get("free_hit_gw"),
                 }
 
     # --- RENDER PERSISTED RESULTS ---
@@ -761,6 +783,18 @@ with tab_optimiser:
             f"Loaded Data Source: `{res_data['source_name']}` | "
             f"Total Transfer Budget: **£{res_data['dynamic_budget']:.1f}m**"
         )
+        if res_data.get("reverted_from_free_hit"):
+            fh_gw = res_data["free_hit_gw"]
+            src_gw = res_data["source_gw"]
+            next_gw_text = (
+                f"GW{fh_gw + 1} planning"
+                if fh_gw and fh_gw < 38
+                else "upcoming planning"
+            )
+            st.info(
+                f"🔄 **GW{fh_gw} Free Hit Detected:** Reverted from your temporary Free Hit team "
+                f"to your permanent **GW{src_gw}** squad and bank for {next_gw_text}."
+            )
         st.subheader(
             f"📋 Current Squad (Total Value: £{res_data['squad_current_value']:.1f}m)"
         )
