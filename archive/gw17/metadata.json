@@ -1,0 +1,13 @@
+{
+  "gw": 17,
+  "event_name": "Gameweek 17",
+  "deadline_time": "2026-12-26T11:00:00Z",
+  "captured_at_utc": "2026-12-19T15:05:21Z",
+  "is_pre_deadline": true,
+  "trigger_reason": "new_gw_sheet_updated",
+  "sheet_sha256": "c34376dc87332bd0094562322dd801fe0e3a8fea23f24f24991152b126f7fe23",
+  "sheet_row_count": 99,
+  "sheet_changed_from_prev": true,
+  "fpl_element_count": 683,
+  "fixture_count": 380
+}
