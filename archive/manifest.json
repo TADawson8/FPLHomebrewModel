@@ -47,15 +47,15 @@
       "gw": 17,
       "event_name": "Gameweek 17",
       "deadline_time": "2026-12-26T11:00:00Z",
-      "captured_at_utc": "2026-12-22T17:00:49Z",
+      "captured_at_utc": "2026-12-24T16:39:31Z",
       "is_pre_deadline": true,
       "trigger_reason": "pre_deadline_sheet_refreshed",
-      "sheet_sha256": "a6b87fdd34a8e1d059863e666b991f357891d362d8af9a55c5c329a9843eb13a",
+      "sheet_sha256": "58a6c74cdcf16e5eff0d3f90c1f42350b4392c005c8412ab31f14be19a37d8fa",
       "sheet_row_count": 99,
       "sheet_changed_from_prev": true,
       "fpl_element_count": 686,
       "fixture_count": 380
     }
   },
-  "updated_at_utc": "2026-12-22T17:00:49Z"
+  "updated_at_utc": "2026-12-24T16:39:31Z"
 }
