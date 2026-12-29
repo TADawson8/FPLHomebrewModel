@@ -61,15 +61,15 @@
       "gw": 18,
       "event_name": "Gameweek 18",
       "deadline_time": "2026-12-29T18:00:00Z",
-      "captured_at_utc": "2026-12-28T20:12:57Z",
+      "captured_at_utc": "2026-12-29T17:26:45Z",
       "is_pre_deadline": true,
       "trigger_reason": "pre_deadline_sheet_refreshed",
-      "sheet_sha256": "4c23244d9cc4f1e9d04d3318e3c75d9fa2f309a4e762288311f84facb8e82929",
+      "sheet_sha256": "e0179cf75099603862743494ead3d95e80609b5fc7a1c33d8a47ff8b59717758",
       "sheet_row_count": 99,
       "sheet_changed_from_prev": true,
       "fpl_element_count": 691,
       "fixture_count": 380
     }
   },
-  "updated_at_utc": "2026-12-28T20:12:57Z"
+  "updated_at_utc": "2026-12-29T17:26:45Z"
 }
