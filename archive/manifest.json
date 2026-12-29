@@ -69,7 +69,21 @@
       "sheet_changed_from_prev": true,
       "fpl_element_count": 691,
       "fixture_count": 380
+    },
+    "19": {
+      "path": "gw19",
+      "gw": 19,
+      "event_name": "Gameweek 19",
+      "deadline_time": "2027-01-01T18:30:00Z",
+      "captured_at_utc": "2026-12-29T22:46:39Z",
+      "is_pre_deadline": true,
+      "trigger_reason": "new_gw_sheet_updated",
+      "sheet_sha256": "7b7d43f15ebfc1c41a015ea1a32cb49116383f8fbf04cd4100134946eab446f0",
+      "sheet_row_count": 99,
+      "sheet_changed_from_prev": true,
+      "fpl_element_count": 691,
+      "fixture_count": 380
     }
   },
-  "updated_at_utc": "2026-12-29T17:26:45Z"
+  "updated_at_utc": "2026-12-29T22:46:39Z"
 }
